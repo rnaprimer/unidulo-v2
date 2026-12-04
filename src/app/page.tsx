@@ -17,14 +17,14 @@ export default function Home() {
       {/* Hero */}
       <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-14 md:grid-cols-2 md:py-20">
         <div>
-          <Label dot>Custom manufacturing. Simplified.</Label>
+          <Label dot>Your product harness ecosystem</Label>
           <h1 className="display mt-6 text-[2.75rem] sm:text-6xl">
             Manufacturing.
             <br />
             Made simple.
           </h1>
           <p className="mt-7 max-w-[34ch] text-lg leading-snug">
-            One place for custom manufacturing. One partner to manage the details.
+            <strong>Your product harness ecosystem. From idea to production.</strong>
           </p>
           <p className="mt-4 max-w-[44ch] text-sm text-soft">
             Packaging is available today. CNC machining, injection moulding, 3D printing and more
