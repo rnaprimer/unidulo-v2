@@ -9,6 +9,7 @@ import {
   Promises,
   Questions,
 } from "@/components/home-sections";
+import { ManufacturingOS } from "@/components/manufacturing-os";
 import { Arrow, Label, primaryButton, textLink } from "@/components/ui";
 
 export default function Home() {
@@ -18,10 +19,8 @@ export default function Home() {
       <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-14 md:grid-cols-2 md:py-20">
         <div>
           <Label dot>Your product harness ecosystem</Label>
-          <h1 className="display mt-6 text-[2.75rem] sm:text-6xl">
-            Manufacturing.
-            <br />
-            Made simple.
+          <h1 className="display mt-6 text-[2.75rem] text-balance sm:text-6xl md:text-5xl lg:text-6xl">
+            Quick Commerce for Manufacturing
           </h1>
           <p className="mt-7 max-w-[34ch] text-lg leading-snug">
             <strong className="font-medium">
@@ -68,6 +67,7 @@ export default function Home() {
 
       <Promises />
       <IntroVideo />
+      <ManufacturingOS />
       <Capabilities />
       <PackagingSwitcher />
       <Process />
