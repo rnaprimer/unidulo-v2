@@ -1,3 +1,5 @@
+"use client";
+
 import { useCallback, useEffect, useId, useRef, type KeyboardEvent } from "react";
 
 const fit = 1;
