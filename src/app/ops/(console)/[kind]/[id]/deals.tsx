@@ -2,10 +2,10 @@
 // an approved manufacturer application into a manufacturer company.
 // Both read their own data; each read checks the owner first.
 import Link from "next/link";
-import { formatRupees, margin, type ManufacturerRow, type RfqRow } from "@/lib/records";
+import { STAGES, formatRupees, isStage, margin, type ManufacturerRow, type RfqRow } from "@/lib/records";
 import { getCompanyForApplication, getRfqDeals, type Quote } from "@/lib/server/ops";
 import { addManufacturerCompany, addQuote, createOrder, setQuoteStatus } from "../../../actions";
-import { StageTag, StatusTag, formatDate, formatDateTime, link, panel } from "../../../shared";
+import { StatusTag, formatDate, formatDateTime, link, panel } from "../../../shared";
 import { opsInput } from "../../../styles";
 import { SubmitButton } from "../../../ui";
 
@@ -37,8 +37,7 @@ export async function Quotes({ rfq, notice }: { rfq: RfqRow; notice?: React.Reac
 
       {order && (
         <p className="mt-4 rounded-[3px] bg-sage px-4 py-3">
-          Order <strong className="font-medium">{order.reference}</strong> was made from this request. It is now at{" "}
-          <StageTag stage={order.stage} />.{" "}
+          Order <strong className="font-medium">{order.reference}</strong> was made from this request. It is now at &ldquo;{isStage(order.stage) ? STAGES[order.stage] : order.stage}&rdquo;.{" "}
           <Link href={`/ops/order/${order.id}`} className={`underline ${link}`}>
             Open the order
           </Link>
