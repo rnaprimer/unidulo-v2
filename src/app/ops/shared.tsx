@@ -1,5 +1,5 @@
 // Pieces used across the console: the page heading, status tags and how dates are written.
-import { KINDS, type Kind } from "@/lib/records";
+import { KINDS, STAGES, labelFor, type Kind } from "@/lib/records";
 
 /** The top of each console page: a small label, the heading and an optional line under it. */
 export function PageTitle({ label, title, children }: { label?: string; title: string; children?: React.ReactNode }) {
@@ -46,6 +46,10 @@ const STATUS_STYLE: Record<string, string> = {
   approved: "border border-charcoal bg-white text-charcoal",
   closed: "bg-band text-soft",
   rejected: "bg-band text-soft",
+  // Quotes
+  open: "bg-sage text-charcoal",
+  accepted: "bg-charcoal text-white",
+  declined: "bg-band text-soft",
 };
 
 export function StatusTag({ status }: { status: string }) {
@@ -66,8 +70,25 @@ export function OverdueTag() {
   );
 }
 
-/** Where a record's own page lives. */
-export const recordHref = (kind: Kind, id: string) => `/ops/${kind}/${id}`;
+// The colour of each order stage tag. Again the word is always written too.
+const STAGE_STYLE: Record<string, string> = {
+  confirmed: "bg-lime text-charcoal",
+  delivered: "bg-charcoal text-white",
+  cancelled: "bg-band text-soft",
+};
+
+export function StageTag({ stage }: { stage: string }) {
+  return (
+    <span
+      className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${STAGE_STYLE[stage] ?? "bg-sage text-charcoal"}`}
+    >
+      {labelFor(STAGES, stage)}
+    </span>
+  );
+}
+
+/** Where a record's own page lives. Orders live at /ops/order/<id>. */
+export const recordHref = (kind: Kind | "order", id: string) => `/ops/${kind}/${id}`;
 
 /** Where the list of one kind of record lives, optionally filtered and paged. */
 export function listHref(kind: Kind, status: string | null = null, page = 1) {

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Arrow, Icon } from "@/components/ui";
-import { KINDS, isOverdue, labelFor } from "@/lib/records";
+import { KINDS, STAGES, isOrderOverdue, isOverdue, labelFor } from "@/lib/records";
 import { PACKAGING_TYPES, todayInIndia } from "@/lib/schemas";
 import { getOverview, type ActionItem, type Overview } from "@/lib/server/ops";
 import {
@@ -42,7 +42,7 @@ async function OverviewContent() {
   return (
     <>
       <PageTitle label="Overview" title={greeting()}>
-        What&rsquo;s waiting across quote requests and manufacturer applications.
+        What&rsquo;s waiting across quote requests, manufacturer applications and orders.
       </PageTitle>
 
       {data.missedAlerts.length > 0 && <MissedAlerts items={data.missedAlerts} />}
@@ -74,7 +74,7 @@ async function OverviewContent() {
           href="#next-actions"
           label="Actions due today or earlier"
           value={due}
-          note={`${data.actions.length} open actions in all`}
+          note={`${data.actions.length} open ${data.actions.length === 1 ? "action" : "actions"} in all`}
           icon={<path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />}
         />
       </ul>
@@ -84,6 +84,7 @@ async function OverviewContent() {
       </p>
 
       <Pipeline data={data} />
+      <Orders data={data} />
 
       <div className="mt-8 grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
         <NextActions items={data.actions} today={today} />
@@ -215,6 +216,32 @@ function Pipeline({ data }: { data: Overview }) {
   );
 }
 
+/** How many orders are at each stage. Every number is counted from the database. */
+function Orders({ data }: { data: Overview }) {
+  const total = Object.values(data.ordersByStage).reduce((a, b) => a + b, 0);
+  return (
+    <section aria-labelledby="orders" className={`${panel} mt-6 p-5`}>
+      <SectionHeading id="orders" title="Orders by stage" href="/ops/order" linkText="All orders" />
+      {total === 0 ? (
+        <p className="mt-4 text-sm text-soft">
+          No orders yet. An order is made from a quote request once the buyer accepts your quote.
+        </p>
+      ) : (
+        <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+          {Object.entries(STAGES).map(([stage, label]) => (
+            <li key={stage}>
+              <Link href={`/ops/order?stage=${stage}`} className="block h-full rounded-[3px] bg-band p-3 hover:bg-sage">
+                <span className="block text-xs text-soft">{label}</span>
+                <span className="mt-1 block text-2xl font-medium tabular-nums">{data.ordersByStage[stage]}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function NextActions({ items, today }: { items: ActionItem[]; today: string }) {
   return (
     <section id="next-actions" aria-labelledby="next-actions-title" className={`${panel} scroll-mt-6 p-5`}>
@@ -226,7 +253,10 @@ function NextActions({ items, today }: { items: ActionItem[]; today: string }) {
       ) : (
         <ul className="mt-4 border-t border-hair">
           {items.map((item) => {
-            const overdue = isOverdue(item.kind, item.status, item.next_action_due, today);
+            const overdue =
+              item.kind === "order"
+                ? isOrderOverdue(item.status, item.next_action_due, today)
+                : isOverdue(item.kind, item.status, item.next_action_due, today);
             const dueToday = item.next_action_due === today;
             return (
               <li key={`${item.kind}-${item.id}`} className="border-b border-hair">

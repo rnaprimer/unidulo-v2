@@ -199,3 +199,77 @@ export function alertText(lines: [string, unknown][]): string {
     .map(([label, value]) => `${label}: ${Array.isArray(value) ? value.join(", ") : value}`)
     .join("\n");
 }
+
+// --- Quotes and orders (phase 2) -------------------------------------------------
+
+/** The stages an order moves through. Must match the CHECK rules on orders.stage and order_stages.stage. */
+export const STAGES = {
+  confirmed: "Confirmed",
+  artwork_approved: "Artwork approved",
+  in_production: "In production",
+  quality_check: "Quality check",
+  dispatched: "Dispatched",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+} as const;
+
+export type Stage = keyof typeof STAGES;
+
+export const isStage = (value: unknown): value is Stage =>
+  typeof value === "string" && Object.hasOwn(STAGES, value);
+
+/** An order in one of these stages needs nothing more, so it can't be overdue. */
+export const FINISHED_STAGES: readonly Stage[] = ["delivered", "cancelled"];
+
+export const isOrderOverdue = (stage: string, due: string | null, today: string = todayInIndia()): boolean =>
+  Boolean(due) && !FINISHED_STAGES.includes(stage as Stage) && (due as string) < today;
+
+/** The largest amount a quote can hold: Rs 100 crore, in paise. Matches the database rule. */
+export const MAX_PAISE = 100_000_000_000;
+
+/**
+ * Reads an amount in rupees as typed ("48000", "48,000", "Rs 48,000.50") and
+ * returns whole paise, or null if it isn't a sensible amount. Works on the
+ * digits as text, so no rounding error can creep in.
+ */
+export function parseRupees(text: string): number | null {
+  const cleaned = text.trim().replace(/^(₹|rs\.?)\s*/i, "").replace(/,/g, "");
+  const match = /^(\d{1,10})(?:\.(\d{1,2}))?$/.exec(cleaned);
+  if (!match) return null;
+  const paise = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return paise > 0 && paise <= MAX_PAISE ? paise : null;
+}
+
+/** Whole paise shown as rupees the Indian way: 4800000 becomes "₹48,000". */
+export const formatRupees = (paise: number): string =>
+  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(
+    paise / 100,
+  );
+
+const optionalDate = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v), "Enter a valid date");
+
+/** A quote as typed into the console. The amount is checked separately with parseRupees. */
+export const quoteSchema = z.object({
+  amount: z.string().refine((v) => parseRupees(v) !== null, "Enter an amount in rupees, more than zero"),
+  leadTimeDays: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || (/^\d{1,3}$/.test(v) && Number(v) >= 1 && Number(v) <= 365), "Lead time is 1 to 365 days"),
+  validUntil: optionalDate,
+  note: z.string().trim().max(1000, "Keep the quote note under 1000 characters"),
+});
+
+/** Moving an order to a stage, with an optional short note. */
+export const stageChangeSchema = z.object({
+  stage: z.string().refine(isStage, "Choose one of the stages"),
+  note: z.string().trim().max(500, "Keep the stage note under 500 characters"),
+});
+
+/** How much Unidulo keeps between the manufacturer's price and the buyer's price. */
+export function margin(buyerPaise: number, manufacturerPaise: number): { paise: number; percent: number } {
+  const paise = buyerPaise - manufacturerPaise;
+  return { paise, percent: buyerPaise > 0 ? Math.round((paise / buyerPaise) * 1000) / 10 : 0 };
+}

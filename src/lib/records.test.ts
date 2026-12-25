@@ -14,6 +14,14 @@ import {
   pageCount,
   pageRange,
   parsePage,
+  MAX_PAISE,
+  formatRupees,
+  isOrderOverdue,
+  isStage,
+  margin,
+  parseRupees,
+  quoteSchema,
+  stageChangeSchema,
   type ManufacturerRow,
   type RfqRow,
 } from "./records";
@@ -210,5 +218,57 @@ describe("alertEmail", () => {
     );
     expect(text).not.toContain("SECRET-NEXT-ACTION");
     expect(text).not.toContain("2026-12-01");
+  });
+});
+
+describe("quotes and orders", () => {
+  it("reads rupee amounts as whole paise", () => {
+    expect(parseRupees("48000")).toBe(4_800_000);
+    expect(parseRupees("48,000")).toBe(4_800_000);
+    expect(parseRupees("₹ 1,25,000.5")).toBe(12_500_050);
+    expect(parseRupees("Rs. 99.99")).toBe(9_999);
+    expect(parseRupees("0.01")).toBe(1);
+  });
+
+  it("refuses amounts that aren't sensible", () => {
+    for (const bad of ["", "0", "0.00", "-5", "12.345", "abc", "1e5", "10000000000", "1 000"]) {
+      expect(parseRupees(bad), bad).toBeNull();
+    }
+    expect(parseRupees("1000000000")).toBe(MAX_PAISE);
+  });
+
+  it("shows paise as rupees the Indian way", () => {
+    expect(formatRupees(4_800_000)).toBe("₹48,000");
+    expect(formatRupees(12_500_050)).toBe("₹1,25,000.5");
+  });
+
+  it("works out the margin", () => {
+    expect(margin(4_800_000, 4_000_000)).toEqual({ paise: 800_000, percent: 16.7 });
+    expect(margin(4_000_000, 4_200_000).paise).toBe(-200_000);
+  });
+
+  it("knows the stages and which ones are finished", () => {
+    expect(isStage("in_production")).toBe(true);
+    expect(isStage("shipped")).toBe(false);
+    expect(isStage("toString")).toBe(false);
+    expect(isOrderOverdue("in_production", "2026-12-01", "2026-12-25")).toBe(true);
+    expect(isOrderOverdue("delivered", "2026-12-01", "2026-12-25")).toBe(false);
+    expect(isOrderOverdue("in_production", "2026-12-25", "2026-12-25")).toBe(false);
+    expect(isOrderOverdue("in_production", null, "2026-12-25")).toBe(false);
+  });
+
+  it("checks a quote as typed", () => {
+    const ok = { amount: "48,000", leadTimeDays: "14", validUntil: "2027-01-15", note: "" };
+    expect(quoteSchema.safeParse(ok).success).toBe(true);
+    expect(quoteSchema.safeParse({ ...ok, leadTimeDays: "" }).success).toBe(true);
+    expect(quoteSchema.safeParse({ ...ok, amount: "0" }).success).toBe(false);
+    expect(quoteSchema.safeParse({ ...ok, leadTimeDays: "400" }).success).toBe(false);
+    expect(quoteSchema.safeParse({ ...ok, validUntil: "15/01/2027" }).success).toBe(false);
+    expect(quoteSchema.safeParse({ ...ok, note: "x".repeat(1001) }).success).toBe(false);
+  });
+
+  it("checks a stage change", () => {
+    expect(stageChangeSchema.safeParse({ stage: "dispatched", note: "" }).success).toBe(true);
+    expect(stageChangeSchema.safeParse({ stage: "lost", note: "" }).success).toBe(false);
   });
 });

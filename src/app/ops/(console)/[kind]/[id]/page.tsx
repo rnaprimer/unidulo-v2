@@ -17,6 +17,7 @@ import { Arrow } from "@/components/ui";
 import { Loading, OverdueTag, StatusTag, formatDate, formatDateTime, link, listHref, panel } from "../../../shared";
 import { opsInput } from "../../../styles";
 import { SubmitButton } from "../../../ui";
+import { ManufacturerCompany, Quotes } from "./deals";
 
 // One record: the original submission, then the things the owner can change.
 // Reads the sign-in cookie, so it can't be built ahead of time (see the console layout).
@@ -35,6 +36,9 @@ const SAVED: Record<string, string> = {
   next: "Next action saved.",
   note: "Note added.",
   alert: "Alert email sent.",
+  company: "Added to manufacturers.",
+  quote: "Quote saved.",
+  "quote-status": "Quote updated.",
 };
 const FAILED: Record<string, string> = {
   status: "That status isn't one of the allowed values. Nothing was changed.",
@@ -42,7 +46,21 @@ const FAILED: Record<string, string> = {
   note: "A note needs some text, up to 4000 characters. Nothing was saved.",
   alert: "The alert email couldn't be sent. The record still shows it as not sent, so you can try again.",
   save: "That couldn't be saved. Try again.",
+  approve: "Approve the application first, then add it as a manufacturer.",
+  email: "Someone with this application's email is already in another company, so it wasn't added.",
+  "manufacturer-quote":
+    "Choose a manufacturer and enter an amount in rupees. Days to make is 1 to 365, and the note is under 1000 characters. Nothing was saved.",
+  "buyer-quote":
+    "Choose the manufacturer quote it's built on and enter an amount in rupees. Days to make is 1 to 365, and the note is under 1000 characters. Nothing was saved.",
+  "has-order": "This request already has an order, so its quotes can't change.",
+  "one-accepted": "Another quote to this buyer is already accepted. Reopen that one first.",
+  "accept-first": "Mark the buyer's quote as accepted before making the order.",
+  "buyer-email":
+    "This request's email belongs to a manufacturer company, so no order was made. Check the email on the request.",
 };
+
+// These messages are about the quotes, so they show inside the quotes box, which is where the page opens.
+const QUOTE_MESSAGES = ["quote", "quote-status", "manufacturer-quote", "buyer-quote", "has-order", "one-accepted", "accept-first", "buyer-email"];
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 const section = `${panel} mt-6 p-5 sm:p-6`;
@@ -54,8 +72,20 @@ async function Detail({ params, searchParams }: PageProps<"/ops/[kind]/[id]">) {
 
   // getRecord checks the owner before it reads anything.
   const { row, notes } = await getRecord(kind, id);
-  const saved = SAVED[one(query.saved) ?? ""];
-  const failed = FAILED[one(query.error) ?? ""];
+  const savedKey = one(query.saved) ?? "";
+  const failedKey = one(query.error) ?? "";
+  const saved = SAVED[savedKey];
+  const failed = FAILED[failedKey];
+  const aboutQuotes = QUOTE_MESSAGES.includes(failed ? failedKey : savedKey);
+  const message = failed ? (
+    <p role="alert" className="mt-4 rounded-[3px] border border-error bg-white px-4 py-3 font-medium text-error">
+      {failed}
+    </p>
+  ) : saved ? (
+    <p role="status" className="mt-4 rounded-[3px] bg-sage px-4 py-3 font-medium">
+      {saved}
+    </p>
+  ) : null;
   const overdue = isOverdue(kind, row.status, row.next_action_due);
   const hidden = (
     <>
@@ -82,16 +112,7 @@ async function Detail({ params, searchParams }: PageProps<"/ops/[kind]/[id]">) {
         {formatDateTime(row.updated_at)}.
       </p>
 
-      {failed && (
-        <p role="alert" className="mt-4 rounded-[3px] border border-error bg-white px-4 py-3 font-medium text-error">
-          {failed}
-        </p>
-      )}
-      {saved && !failed && (
-        <p role="status" className="mt-4 rounded-[3px] bg-sage px-4 py-3 font-medium">
-          {saved}
-        </p>
-      )}
+      {!aboutQuotes && message}
 
       {/* Left: what was sent and the notes. Right: what the owner can change. */}
       <div className="grid items-start gap-x-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -110,6 +131,7 @@ async function Detail({ params, searchParams }: PageProps<"/ops/[kind]/[id]">) {
               ))}
             </dl>
           </section>
+          {kind === "rfq" && <Quotes rfq={row as RfqRow} notice={aboutQuotes ? message : undefined} />}
           <section className={section} aria-labelledby="notes">
             <h2 id="notes" className={sectionTitle}>
               Notes
@@ -140,6 +162,7 @@ async function Detail({ params, searchParams }: PageProps<"/ops/[kind]/[id]">) {
           </section>
         </div>
         <div>
+          {kind === "manufacturer" && <ManufacturerCompany row={row as ManufacturerRow} />}
           <section className={section} aria-labelledby="status">
             <h2 id="status" className={sectionTitle}>
               Status

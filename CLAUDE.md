@@ -17,13 +17,27 @@ The owner is a solo founder who is not writing the code but wants to understand 
    applications, status changes, private notes, one next action with a due
    date per record, and a button to resend a missed alert email.
 
+## Dashboards (approved by the owner, built in phases)
+
+Phase 1, the redesigned console, is live. Then, one phase at a time:
+
+2. Orders in the console: companies (buyers and manufacturers), their people,
+   quotes (a manufacturer's price to Unidulo, and Unidulo's price to the
+   buyer), orders made from an accepted buyer quote, and order stages. Only
+   the owner uses these screens; nobody else signs in yet.
+3. Invite-only accounts for buyers and manufacturers. No public sign-up.
+4. Buyer dashboard.
+5. Manufacturer dashboard. A manufacturer never sees who the buyer is.
+
+File uploads stay out until the owner asks for them.
+
 ## Out of scope until the owner asks
 
-File or artwork uploads, user accounts and login (the single owner sign-in for
-`/ops` is the only exception: no sign-up, invitations, roles or MFA), customer
-or manufacturer portals, team roles or ownership assignment, supplier matching
-or a supplier directory, quotations, orders, payments, production tracking,
-analytics, AI features, background queues or workers, an email outbox, Redis.
+File or artwork uploads, user accounts and login beyond the phases above (the
+owner sign-in for `/ops` stays; no public sign-up, roles or MFA), team roles or
+ownership assignment, automatic supplier matching or a public supplier
+directory, payments, analytics, AI features, background queues or workers, an
+email outbox, Redis.
 Do not add scaffolding, tables, or placeholder pages for any of these.
 
 ## Stack
@@ -62,11 +76,14 @@ Do not add other dependencies without asking first.
 - Notes written in the console are private: never shown on the public site and
   never included in an email.
 
-## Data model for v1
+## Data model
 
-Three tables only: `rfqs`, `manufacturer_applications`, and `notes` (console
-notes, each linked to exactly one RFQ or one manufacturer application).
-Both record tables also carry `next_action`, `next_action_due` and `updated_at`.
+`rfqs`, `manufacturer_applications`, and `notes` (console notes, each linked to
+exactly one RFQ, manufacturer application or order). From phase 2 also
+`companies`, `people`, `quotes`, `orders` and `order_stages` (the history of
+each order's stage). RFQs, applications and orders carry `next_action`,
+`next_action_due` and `updated_at`. Money is stored as whole paise in integer
+columns, never as decimals.
 
 RFQ fields: packaging type, intended use, length, width, height, unit, material,
 print colours, finishing, quantity, delivery city and state, required-by date,
