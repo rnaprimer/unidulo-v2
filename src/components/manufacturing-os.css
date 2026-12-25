@@ -1,0 +1,88 @@
+.manufacturing-os-timeline {
+  --timeline-gap: 0.875rem;
+  --timeline-marker: 0.4375rem;
+  display: grid;
+  gap: var(--timeline-gap);
+}
+
+.manufacturing-os-timeline li {
+  position: relative;
+  padding-inline-start: 1.25rem;
+}
+
+.manufacturing-os-timeline li::before,
+.manufacturing-os-timeline li:not(:last-child)::after {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-start: calc(var(--timeline-marker) / 2);
+  content: "";
+  transform: translate(-50%, -50%);
+}
+
+.manufacturing-os-timeline li::before {
+  z-index: 1;
+  inline-size: var(--timeline-marker);
+  block-size: var(--timeline-marker);
+  border: 1px solid var(--color-edge);
+  border-radius: 50%;
+  background: var(--color-lime);
+}
+
+.manufacturing-os-timeline li:not(:last-child)::after {
+  inline-size: 1px;
+  block-size: calc(100% + var(--timeline-gap));
+  background: var(--color-edge);
+  transform: translateX(-50%);
+}
+
+.manufacturing-os-diagram {
+  width: min(100%, 32rem);
+  margin-inline: auto;
+  padding: clamp(0.5rem, 2vw, 1.25rem);
+  border: 1px solid var(--color-header);
+  background: #1b1d18;
+}
+
+.manufacturing-os-graph > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
+.manufacturing-os-viewport {
+  block-size: clamp(10rem, 53vw, 17rem);
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+}
+
+.manufacturing-os-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.manufacturing-os-canvas {
+  display: flex;
+  align-items: center;
+  min-block-size: 100%;
+  inline-size: 100%;
+  padding: 0.5rem;
+}
+
+.manufacturing-os-canvas > svg {
+  flex-shrink: 0;
+  max-inline-size: none !important;
+}
+
+.manufacturing-os-diagram :focus-visible {
+  outline: 2px solid var(--color-lime);
+  outline-offset: -2px;
+}
+
+@media (min-width: 64rem) {
+  .manufacturing-os-diagram {
+    width: 100%;
+  }
+}

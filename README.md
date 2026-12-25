@@ -14,6 +14,10 @@ npm run dev                  # http://localhost:3000
 
 Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 
+The Manufacturing OS diagram is rendered from `src/components/manufacturing-workflow.ts`.
+After editing the workflow, run `npx playwright install chromium` once, then run
+`npm run generate:workflow` and commit the generated file with the source.
+
 ## Setting up the services
 
 1. **Supabase**: create a new project. Open SQL Editor, paste the contents of
