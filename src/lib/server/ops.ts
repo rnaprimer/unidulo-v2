@@ -170,3 +170,134 @@ export async function getRecord<K extends Kind>(
   if (!record.data) notFound();
   return { row: record.data as RfqRow | ManufacturerRow as RecordRow<K>, notes: notes.data as Note[] };
 }
+
+// --- The overview page ------------------------------------------------------------
+
+export type ActionItem = {
+  kind: Kind;
+  id: string;
+  reference: string;
+  name: string;
+  status: string;
+  next_action: string;
+  next_action_due: string | null;
+};
+
+export type Overview = {
+  /** How many quote requests are in each status. */
+  rfqByStatus: Record<string, number>;
+  /** How many manufacturer applications are in each status. */
+  mfrByStatus: Record<string, number>;
+  /** Quote requests received in the last 30 days, and in the 30 days before that. */
+  rfqLast30: number;
+  rfqPrevious30: number;
+  /** The three newest quote requests in each status, for the pipeline board. */
+  pipeline: Record<string, ListRow[]>;
+  /** Open records that have a next action, soonest due first (no date last). */
+  actions: ActionItem[];
+  /** Records whose alert email never went out. */
+  missedAlerts: ActionItem[];
+  /** The five newest manufacturer applications. */
+  recentApplications: ListRow[];
+};
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
+/** Everything the overview shows, read in one go. Only counts and short lists: no notes. */
+export async function getOverview(): Promise<Overview> {
+  await requireOwner();
+  const db = opsDb();
+  // How many rows in a table match: one status, and/or created within a time window.
+  const count = async (table: string, where: { status?: string; since?: string; before?: string }) => {
+    let q = db.from(table).select("id", { count: "exact", head: true });
+    if (where.status) q = q.eq("status", where.status);
+    if (where.since) q = q.gte("created_at", where.since);
+    if (where.before) q = q.lt("created_at", where.before);
+    const { count: n, error } = await q;
+    if (error) throw new Error(`Could not count records: ${error.message}`);
+    return n ?? 0;
+  };
+  const rows = async (q: PromiseLike<{ data: unknown; error: { message: string } | null }>) => {
+    const { data, error } = await q;
+    if (error) throw new Error(`Could not load the overview: ${error.message}`);
+    return (data ?? []) as ListRow[];
+  };
+
+  const rfqStatuses = KINDS.rfq.statuses;
+  const mfrStatuses = KINDS.manufacturer.statuses;
+  const openActions = (kind: Kind) =>
+    rows(
+      db
+        .from(KINDS[kind].table)
+        .select(LIST_COLUMNS[kind])
+        .neq("next_action", "")
+        .not("status", "in", `(${KINDS[kind].finished.join(",")})`)
+        .order("next_action_due", { ascending: true, nullsFirst: false })
+        .limit(8),
+    );
+  const missed = (kind: Kind) =>
+    rows(
+      db
+        .from(KINDS[kind].table)
+        .select(LIST_COLUMNS[kind])
+        .is("notified_at", null)
+        .order("created_at", { ascending: false })
+        .limit(5),
+    );
+
+  const [rfqCounts, mfrCounts, last30, previous30, pipelineRows, rfqActions, mfrActions, rfqMissed, mfrMissed, recent] =
+    await Promise.all([
+      Promise.all(rfqStatuses.map((s) => count("rfqs", { status: s }))),
+      Promise.all(mfrStatuses.map((s) => count("manufacturer_applications", { status: s }))),
+      count("rfqs", { since: daysAgo(30) }),
+      count("rfqs", { since: daysAgo(60), before: daysAgo(30) }),
+      Promise.all(
+        rfqStatuses.map((s) =>
+          rows(db.from("rfqs").select(LIST_COLUMNS.rfq).eq("status", s).order("created_at", { ascending: false }).limit(3)),
+        ),
+      ),
+      openActions("rfq"),
+      openActions("manufacturer"),
+      missed("rfq"),
+      missed("manufacturer"),
+      rows(
+        db.from("manufacturer_applications").select(LIST_COLUMNS.manufacturer).order("created_at", { ascending: false }).limit(5),
+      ),
+    ]);
+
+  const toItem = (kind: Kind) => (row: ListRow): ActionItem => ({
+    kind,
+    id: row.id,
+    reference: row.reference,
+    name: (kind === "rfq" ? row.company : row.company_name) || row.contact_name,
+    status: row.status,
+    next_action: row.next_action,
+    next_action_due: row.next_action_due,
+  });
+  // Soonest due first; records with an action but no date go last.
+  const byDue = (a: ActionItem, b: ActionItem) =>
+    (a.next_action_due ?? "9999-12-31").localeCompare(b.next_action_due ?? "9999-12-31");
+
+  return {
+    rfqByStatus: Object.fromEntries(rfqStatuses.map((s, i) => [s, rfqCounts[i]])),
+    mfrByStatus: Object.fromEntries(mfrStatuses.map((s, i) => [s, mfrCounts[i]])),
+    rfqLast30: last30,
+    rfqPrevious30: previous30,
+    pipeline: Object.fromEntries(rfqStatuses.map((s, i) => [s, pipelineRows[i]])),
+    actions: [...rfqActions.map(toItem("rfq")), ...mfrActions.map(toItem("manufacturer"))].sort(byDue).slice(0, 8),
+    missedAlerts: [...rfqMissed.map(toItem("rfq")), ...mfrMissed.map(toItem("manufacturer"))],
+    recentApplications: recent,
+  };
+}
+
+/** The small numbers beside the sidebar links: records that still need the owner. */
+export async function getNavCounts(): Promise<{ rfq: number; manufacturer: number }> {
+  await requireOwner();
+  const db = opsDb();
+  const [rfq, manufacturer] = await Promise.all([
+    db.from("rfqs").select("id", { count: "exact", head: true }).in("status", ["new", "reviewing"]),
+    db.from("manufacturer_applications").select("id", { count: "exact", head: true }).in("status", ["applied", "reviewing"]),
+  ]);
+  if (rfq.error || manufacturer.error) throw new Error("Could not count open records.");
+  return { rfq: rfq.count ?? 0, manufacturer: manufacturer.count ?? 0 };
+}

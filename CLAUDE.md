@@ -120,8 +120,10 @@ text, primary buttons and dark panels, pale sage for "available" surfaces, and
 the logo's lime. Lime is only a fill with dark text on it, or a colour on
 charcoal; never text or a thin line on a light background. The typeface is DM
 Sans, loaded with `next/font`. Headlines are large, regular weight and tight;
-sections carry a small tracked uppercase label. The console at `/ops` keeps its
-own older colour tokens and is not restyled with the public site.
+sections carry a small tracked uppercase label. The console at `/ops` uses the
+same tokens and type, inside its own frame (a dark sidebar, no public header or
+footer); the public pages live in `src/app/(site)` and the console in
+`src/app/ops/(console)`. Console numbers are always counted from the database.
 
 Future capabilities, industries and planned features (such as order tracking)
 may be shown on the site only when each one is visibly labelled "Coming soon"
