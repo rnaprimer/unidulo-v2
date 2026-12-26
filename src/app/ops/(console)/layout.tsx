@@ -40,6 +40,11 @@ const icons = {
       <path d="M3 20V9l5 3V9l5 3V5h4l1 15zM3 20h18" />
     </Icon>
   ),
+  company: (
+    <Icon size={18}>
+      <path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a7 7 0 0 1 14 0v1M16 3.5a4 4 0 0 1 0 7M18 14a6 6 0 0 1 4 6v1" />
+    </Icon>
+  ),
   order: (
     <Icon size={18}>
       <path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10" />
@@ -72,6 +77,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
               { href: "/ops/rfq", label: "Quote requests", count: counts.rfq, icon: icons.rfq },
               { href: "/ops/order", label: "Orders", count: counts.order, icon: icons.order },
               { href: "/ops/manufacturer", label: "Manufacturers", count: counts.manufacturer, icon: icons.manufacturer },
+              { href: "/ops/company", label: "Companies", icon: icons.company },
             ]}
           />
         </div>

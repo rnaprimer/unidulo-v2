@@ -1,0 +1,351 @@
+// Server-only code for buyer and manufacturer accounts at /account: inviting a
+// person, emailing them a one-time sign-in link, and the sessions that follow.
+// Nothing here ever runs in the browser.
+//
+// Who checks what:
+//   Supabase Auth makes the one-time link and code, and checks them when used
+//     (each works once and expires). There are no passwords and no sign-up.
+//   This file then starts a session of our own: a random token in a cookie that
+//     only /account receives, and its fingerprint in account_sessions. Every
+//     /account page checks it against the database, so turning a person's
+//     access off ends their session on their very next click.
+//   The owner's console never accepts these sessions: it has its own cookie and
+//     only lets in OWNER_USER_ID.
+import "server-only";
+import { createHash, randomBytes } from "node:crypto";
+import { cache } from "react";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { createClient } from "@supabase/supabase-js";
+import {
+  inviteEmail,
+  isSessionToken,
+  isUuid,
+  signInEmail,
+  type Access,
+  type Email,
+} from "@/lib/records";
+import { clientIp, database, hashIp, sendEmail } from "@/lib/server/submit";
+
+const SESSION_COOKIE = "account_session";
+const SESSION_DAYS = 30;
+export const ACCOUNT_LOGIN = "/account/login";
+
+// At most this many sign-in emails per hour for one email address, and for one
+// internet address (an office may share one, so that limit is higher).
+const MAX_PER_EMAIL_PER_HOUR = 3;
+const MAX_PER_IP_PER_HOUR = 10;
+
+const isProduction = process.env.NODE_ENV === "production";
+
+/**
+ * The address links in emails point to. Never taken from the request, because a
+ * forged request could then make us email a real sign-in link that points to
+ * someone else's site.
+ */
+export function siteUrl(): string {
+  const fromEnv = process.env.SITE_URL?.replace(/\/+$/, "");
+  if (fromEnv) return fromEnv;
+  return isProduction ? "https://www.unidulo.com" : "http://localhost:3000";
+}
+
+function db() {
+  const connection = database();
+  if (!connection) throw new Error("The database is not configured on the server.");
+  return connection;
+}
+
+/** A fresh Supabase Auth connection for one job, so no session is ever shared between visitors. */
+function auth() {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error("The database is not configured on the server.");
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }).auth;
+}
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
+/**
+ * Sends an email to a buyer or manufacturer. On a developer's machine nothing
+ * is sent: the email is printed in the server log instead, so testing with
+ * made-up addresses never emails anyone.
+ */
+async function deliver(to: string, email: Email): Promise<boolean> {
+  if (!isProduction) {
+    console.log(`\n[email not sent: development]\nTo: ${to}\nSubject: ${email.subject}\n\n${email.text}\n`);
+    return true;
+  }
+  try {
+    return await sendEmail(to, email.subject, email.text);
+  } catch (error) {
+    console.error("Email to a customer failed", error);
+    return false;
+  }
+}
+
+// --- The signed-in person ------------------------------------------------------------
+
+export type AccountCompany = { id: string; kind: "buyer" | "manufacturer"; name: string; city: string; state: string };
+export type AccountPerson = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  company: AccountCompany;
+};
+
+type PersonWithAccess = Omit<AccountPerson, "company"> & {
+  access: Access;
+  user_id: string | null;
+  company: AccountCompany | null;
+};
+
+const PERSON_COLUMNS = "id, name, email, phone, access, user_id, company:companies (id, kind, name, city, state)";
+
+/** The person a session cookie belongs to, or null. Asked at most once per request. */
+const currentAccount = cache(async (): Promise<AccountPerson | null> => {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!isSessionToken(token)) return null;
+
+  const session = await db()
+    .from("account_sessions")
+    .select("person_id, expires_at")
+    .eq("token_hash", sha256(token))
+    .maybeSingle();
+  if (session.error) throw new Error(`Could not check your sign-in: ${session.error.message}`);
+  if (!session.data || new Date(session.data.expires_at) <= new Date()) return null;
+
+  const person = await db().from("people").select(PERSON_COLUMNS).eq("id", session.data.person_id).maybeSingle();
+  if (person.error) throw new Error(`Could not load your account: ${person.error.message}`);
+  const p = person.data as unknown as PersonWithAccess | null;
+  // Access turned off (or the account removed) since this session began: treat it as signed out.
+  if (!p || p.access !== "on" || !p.user_id || !p.company) return null;
+  return { id: p.id, name: p.name, email: p.email, phone: p.phone, company: p.company };
+});
+
+/**
+ * The gate. Every /account page and action calls this first. It returns the
+ * signed-in person, or sends the visitor to the sign-in page.
+ */
+export async function requireAccount(): Promise<AccountPerson> {
+  const person = await currentAccount();
+  if (person) return person;
+  const hadCookie = (await cookies()).has(SESSION_COOKIE);
+  redirect(hadCookie ? `${ACCOUNT_LOGIN}?expired=1` : ACCOUNT_LOGIN);
+}
+
+/** Whether this visitor is already signed in. Used to skip the sign-in page. */
+export async function isSignedIn(): Promise<boolean> {
+  return (await currentAccount()) !== null;
+}
+
+// --- Signing in ----------------------------------------------------------------------
+
+export type SignInRequest = { ok: true } | { ok: false; message: string };
+
+/**
+ * Emails a sign-in link and code to `email`, if it belongs to someone who may
+ * sign in. The answer is the same either way, so this page can't be used to
+ * find out who has an account.
+ */
+export async function requestSignIn(email: string): Promise<SignInRequest> {
+  const connection = db();
+  const emailHash = sha256(`email:${email}`);
+  const ipHash = hashIp(await clientIp());
+  const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+
+  // Tidy up: requests older than a day are no longer needed for the limits.
+  await connection
+    .from("sign_in_requests")
+    .delete()
+    .lt("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+
+  const [byEmail, byIp] = await Promise.all([
+    connection.from("sign_in_requests").select("id", { count: "exact", head: true }).eq("email_hash", emailHash).gte("created_at", hourAgo),
+    connection.from("sign_in_requests").select("id", { count: "exact", head: true }).eq("ip_hash", ipHash).gte("created_at", hourAgo),
+  ]);
+  if (byEmail.error || byIp.error) {
+    console.error("Sign-in rate-limit check failed", byEmail.error?.message ?? byIp.error?.message);
+    return { ok: false, message: "We couldn't send a sign-in email just now. Try again in a minute." };
+  }
+  if ((byEmail.count ?? 0) >= MAX_PER_EMAIL_PER_HOUR || (byIp.count ?? 0) >= MAX_PER_IP_PER_HOUR) {
+    return { ok: false, message: "Several sign-in emails have been asked for in the last hour. Wait a while, then try again." };
+  }
+  const logged = await connection.from("sign_in_requests").insert({ email_hash: emailHash, ip_hash: ipHash });
+  if (logged.error) {
+    console.error("Could not record a sign-in request", logged.error.message);
+    return { ok: false, message: "We couldn't send a sign-in email just now. Try again in a minute." };
+  }
+
+  const found = await connection.from("people").select("name, access, user_id").ilike("email", escapeLike(email)).maybeSingle();
+  if (found.error) {
+    console.error("Sign-in lookup failed", found.error.message);
+    return { ok: false, message: "We couldn't send a sign-in email just now. Try again in a minute." };
+  }
+  const person = found.data as { name: string; access: Access; user_id: string | null } | null;
+  // Nobody with this email may sign in. Say the same thing as when the email is sent.
+  if (!person || person.access !== "on" || !person.user_id) return { ok: true };
+
+  // The link is made for the Supabase account linked to this person, by its own email.
+  const admin = auth().admin;
+  const user = await admin.getUserById(person.user_id);
+  if (user.error || !user.data.user.email) {
+    console.error("Sign-in: the linked account could not be read", user.error?.message);
+    return { ok: true };
+  }
+  const link = await admin.generateLink({ type: "magiclink", email: user.data.user.email });
+  if (link.error) {
+    console.error("Sign-in: Supabase could not make a link", link.error.message);
+    return { ok: false, message: "We couldn't send a sign-in email just now. Try again in a minute." };
+  }
+  const { hashed_token, email_otp } = link.data.properties;
+  const sent = await deliver(
+    user.data.user.email,
+    signInEmail({
+      name: person.name,
+      link: `${siteUrl()}/account/verify?token=${encodeURIComponent(hashed_token)}`,
+      code: email_otp,
+    }),
+  );
+  if (!sent) return { ok: false, message: "We couldn't send a sign-in email just now. Try again in a minute." };
+  return { ok: true };
+}
+
+/** Makes an email safe to use in a case-insensitive exact match. */
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/** Signs in with the link from the email. Returns false if it is expired, used or unknown. */
+export async function signInWithLink(tokenHash: string): Promise<boolean> {
+  if (!/^[A-Za-z0-9_-]{10,200}$/.test(tokenHash)) return false;
+  const { data, error } = await auth().verifyOtp({ token_hash: tokenHash, type: "email" });
+  if (error || !data.user) return false;
+  return startSession(data.user.id, data.session?.access_token);
+}
+
+/** Signs in with the six-digit code from the email. */
+export async function signInWithCode(email: string, code: string): Promise<boolean> {
+  const { data, error } = await auth().verifyOtp({ email, token: code, type: "email" });
+  if (error || !data.user) return false;
+  return startSession(data.user.id, data.session?.access_token);
+}
+
+/** After Supabase has checked the link or code: start our own session, if this person may still sign in. */
+async function startSession(userId: string, supabaseToken: string | undefined): Promise<boolean> {
+  // Supabase also opened a session of its own. We don't use it, so end it.
+  if (supabaseToken) await auth().admin.signOut(supabaseToken, "local").catch(() => {});
+  // The owner's own account is never a buyer or manufacturer account.
+  if (userId === process.env.OWNER_USER_ID) return false;
+
+  const connection = db();
+  const found = await connection.from("people").select("id, access").eq("user_id", userId).maybeSingle();
+  if (found.error || !found.data || found.data.access !== "on") return false;
+
+  const token = randomBytes(32).toString("base64url");
+  const now = new Date();
+  const expires = new Date(now.getTime() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+  await connection.from("account_sessions").delete().lt("expires_at", now.toISOString());
+  const saved = await connection
+    .from("account_sessions")
+    .insert({ token_hash: sha256(token), person_id: found.data.id, expires_at: expires.toISOString() });
+  if (saved.error) {
+    console.error("Could not save a session", saved.error.message);
+    return false;
+  }
+  await connection.from("people").update({ last_sign_in_at: now.toISOString() }).eq("id", found.data.id);
+
+  (await cookies()).set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: "lax",
+    path: "/account",
+    maxAge: SESSION_DAYS * 24 * 60 * 60,
+  });
+  return true;
+}
+
+/** Ends this browser's session and removes the cookie. */
+export async function signOutAccount(): Promise<void> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (isSessionToken(token)) await db().from("account_sessions").delete().eq("token_hash", sha256(token));
+  store.set(SESSION_COOKIE, "", { httpOnly: true, path: "/account", maxAge: 0 });
+}
+
+// --- The owner's side: invite and turn off ---------------------------------------------
+// The callers (console server actions) must have passed requireOwner() first.
+
+export type InviteResult = "invited" | "resent" | "not-sent" | "taken" | "missing" | "failed";
+
+/**
+ * Lets a person sign in and emails them to say so. Clicking it again for
+ * someone who can already sign in just sends the email again.
+ */
+export async function invitePerson(personId: string): Promise<InviteResult> {
+  if (!isUuid(personId)) return "missing";
+  const connection = db();
+  const found = await connection.from("people").select(PERSON_COLUMNS).eq("id", personId).maybeSingle();
+  if (found.error) return "failed";
+  const person = found.data as unknown as PersonWithAccess | null;
+  if (!person || !person.company) return "missing";
+  const wasOn = person.access === "on" && person.user_id !== null;
+
+  let userId = person.user_id;
+  let createdNow = false;
+  if (!userId) {
+    const created = await auth().admin.createUser({
+      email: person.email,
+      email_confirm: true,
+      app_metadata: { unidulo_person_id: person.id },
+    });
+    if (created.error || !created.data.user) {
+      // Two clicks at once: the other click may have just linked the account.
+      const again = await connection.from("people").select("user_id").eq("id", personId).single();
+      if (again.data?.user_id) {
+        userId = again.data.user_id;
+      } else {
+        // Most likely the email already belongs to another Supabase account,
+        // such as the owner's. It is never taken over.
+        console.error("Invite: could not create the account", created.error?.message);
+        return created.error?.code === "email_exists" ? "taken" : "failed";
+      }
+    } else {
+      userId = created.data.user.id;
+      createdNow = true;
+    }
+  }
+  if (userId === process.env.OWNER_USER_ID) return "taken";
+
+  const updated = await connection
+    .from("people")
+    .update({ user_id: userId, access: "on", ...(wasOn ? {} : { invited_at: new Date().toISOString() }) })
+    .eq("id", personId)
+    .select("id");
+  if (updated.error || updated.data.length === 0) {
+    console.error("Invite: could not save the account link", updated.error?.message);
+    // Don't leave behind an account nobody is linked to: a later invite would trip over it.
+    if (createdNow && userId) await auth().admin.deleteUser(userId).catch(() => {});
+    return "failed";
+  }
+
+  const sent = await deliver(
+    person.email,
+    inviteEmail({ name: person.name, email: person.email, company: person.company.name, siteUrl: siteUrl() }),
+  );
+  if (!sent) return "not-sent";
+  return wasOn ? "resent" : "invited";
+}
+
+/** Stops a person signing in and ends every session they have, at once. Nobody is emailed. */
+export async function turnOffAccess(personId: string): Promise<boolean> {
+  if (!isUuid(personId)) return false;
+  const connection = db();
+  const updated = await connection.from("people").update({ access: "off" }).eq("id", personId).neq("access", "none").select("id");
+  if (updated.error || updated.data.length === 0) return false;
+  const ended = await connection.from("account_sessions").delete().eq("person_id", personId);
+  if (ended.error) {
+    // Access is already off, and the gate checks it on every page, so these
+    // sessions can't be used anyway; this is only tidying up.
+    console.error("Turn off: sessions not deleted", ended.error.message);
+  }
+  return true;
+}

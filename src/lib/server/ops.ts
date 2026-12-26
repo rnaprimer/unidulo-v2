@@ -559,3 +559,88 @@ export async function getOrder(id: string): Promise<OrderDetail> {
     notes,
   };
 }
+
+// --- Companies and their accounts (phase 3) ---------------------------------------
+
+export type CompanyListRow = Company & { people: number; accountsOn: number; orders: number };
+
+/** One page of companies, by name, optionally only buyers or only manufacturers. */
+export async function listCompanies(
+  kind: "buyer" | "manufacturer" | null,
+  page: number,
+): Promise<{ rows: CompanyListRow[]; total: number }> {
+  await requireOwner();
+  const db = opsDb();
+  const { from, to } = pageRange(page);
+  let query = db.from("companies").select(COMPANY_COLUMNS, { count: "exact" }).order("name").range(from, to);
+  if (kind) query = query.eq("kind", kind);
+  const { data, count, error } = await query;
+  if (error && error.code !== "PGRST103") throw new Error(`Could not load the companies: ${error.message}`);
+  const companies = (data ?? []) as Company[];
+  if (companies.length === 0) return { rows: [], total: count ?? 0 };
+
+  const ids = companies.map((c) => c.id);
+  const [people, buying, making] = await Promise.all([
+    read<{ company_id: string; access: string }[]>("the contacts", db.from("people").select("company_id, access").in("company_id", ids)),
+    read<{ buyer_company_id: string }[]>("the orders", db.from("orders").select("buyer_company_id").in("buyer_company_id", ids)),
+    read<{ manufacturer_company_id: string }[]>(
+      "the orders",
+      db.from("orders").select("manufacturer_company_id").in("manufacturer_company_id", ids),
+    ),
+  ]);
+  return {
+    rows: companies.map((c) => ({
+      ...c,
+      people: people.filter((p) => p.company_id === c.id).length,
+      accountsOn: people.filter((p) => p.company_id === c.id && p.access === "on").length,
+      orders:
+        buying.filter((o) => o.buyer_company_id === c.id).length +
+        making.filter((o) => o.manufacturer_company_id === c.id).length,
+    })),
+    total: count ?? 0,
+  };
+}
+
+export type PersonWithAccount = Person & {
+  access: "none" | "on" | "off";
+  invited_at: string | null;
+  last_sign_in_at: string | null;
+};
+
+export type CompanyDetail = {
+  company: Company;
+  people: PersonWithAccount[];
+  orders: Pick<OrderRow, "id" | "reference" | "stage" | "created_at">[];
+  application: { id: string; reference: string } | null;
+};
+
+/** One company with its people, their accounts and its orders. Shows "not found" for an unknown id. */
+export async function getCompany(id: string): Promise<CompanyDetail> {
+  await requireOwner();
+  if (!isUuid(id)) notFound();
+  const db = opsDb();
+  const company = await read<Company | null>("the company", db.from("companies").select(COMPANY_COLUMNS).eq("id", id).maybeSingle());
+  if (!company) notFound();
+  const column = company.kind === "buyer" ? "buyer_company_id" : "manufacturer_company_id";
+  const [people, orders, application] = await Promise.all([
+    read<PersonWithAccount[]>(
+      "the contacts",
+      db
+        .from("people")
+        .select("id, company_id, name, email, phone, access, invited_at, last_sign_in_at")
+        .eq("company_id", id)
+        .order("name"),
+    ),
+    read<CompanyDetail["orders"]>(
+      "the orders",
+      db.from("orders").select("id, reference, stage, created_at").eq(column, id).order("created_at", { ascending: false }),
+    ),
+    company.manufacturer_application_id
+      ? read<{ id: string; reference: string } | null>(
+          "the application",
+          db.from("manufacturer_applications").select("id, reference").eq("id", company.manufacturer_application_id).maybeSingle(),
+        )
+      : Promise.resolve(null),
+  ]);
+  return { company, people, orders, application };
+}

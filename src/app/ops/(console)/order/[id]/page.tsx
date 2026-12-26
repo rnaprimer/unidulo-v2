@@ -279,7 +279,11 @@ function CompanyBox({ title, company, people }: { title: string; company: Compan
   return (
     <section className={section} aria-label={title}>
       <p className="label">{title}</p>
-      <p className="mt-2 text-lg font-medium">{company.name}</p>
+      <p className="mt-2 text-lg font-medium">
+        <Link href={`/ops/company/${company.id}`} className={`underline ${link}`}>
+          {company.name}
+        </Link>
+      </p>
       {(company.city || company.state) && (
         <p className="text-sm text-soft">{[company.city, company.state].filter(Boolean).join(", ")}</p>
       )}

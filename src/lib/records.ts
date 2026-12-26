@@ -273,3 +273,74 @@ export function margin(buyerPaise: number, manufacturerPaise: number): { paise: 
   const paise = buyerPaise - manufacturerPaise;
   return { paise, percent: buyerPaise > 0 ? Math.round((paise / buyerPaise) * 1000) / 10 : 0 };
 }
+
+// --- Accounts for buyers and manufacturers (phase 3) ----------------------------
+
+/** Whether a person may sign in. Must match the CHECK rule on people.access. */
+export const ACCESS = {
+  none: "Not invited",
+  on: "Can sign in",
+  off: "Access turned off",
+} as const;
+export type Access = keyof typeof ACCESS;
+
+export const COMPANY_KINDS = { buyer: "Buyer", manufacturer: "Manufacturer" } as const;
+export const isCompanyKind = (value: unknown): value is keyof typeof COMPANY_KINDS =>
+  typeof value === "string" && Object.hasOwn(COMPANY_KINDS, value);
+
+/** The email typed on the sign-in page, cleaned up. Case doesn't matter for email addresses here. */
+export const signInEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(200, "That email address is too long")
+  .pipe(z.email("Enter the email address you were invited with"));
+
+/** The six-digit code from a sign-in email. Spaces are forgiven. */
+export const signInCodeSchema = z
+  .string()
+  .transform((v) => v.replace(/\s+/g, ""))
+  .pipe(z.string().regex(/^\d{6}$/, "The code is the six digits from the email"));
+
+/** A session token as the server hands it out: 32 random bytes, written in base64url. */
+export const isSessionToken = (value: unknown): value is string =>
+  typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+
+export type Email = { subject: string; text: string };
+
+/** The email a person gets when the owner invites them. It holds no link that signs anyone in. */
+export function inviteEmail(p: { name: string; email: string; company: string; siteUrl: string }): Email {
+  return {
+    subject: "You can now sign in to Unidulo",
+    text: [
+      `Hello ${p.name},`,
+      "",
+      `Unidulo has set up an account for you at ${p.company}.`,
+      "",
+      `To sign in, go to ${p.siteUrl}/account/login and enter this email address (${p.email}). We'll email you a sign-in link. There is no password.`,
+      "",
+      "If you weren't expecting this, you can ignore this email.",
+      "",
+      "Unidulo",
+    ].join("\n"),
+  };
+}
+
+/** The email with a one-time sign-in link and code. */
+export function signInEmail(p: { name: string; link: string; code: string }): Email {
+  return {
+    subject: "Your Unidulo sign-in link",
+    text: [
+      `Hello ${p.name},`,
+      "",
+      "Sign in to your Unidulo account with this link:",
+      p.link,
+      "",
+      `Or enter this code on the sign-in page: ${p.code}`,
+      "",
+      "The link and the code work once, within the next hour. If you didn't ask to sign in, you can ignore this email: nobody can sign in without it.",
+      "",
+      "Unidulo",
+    ].join("\n"),
+  };
+}

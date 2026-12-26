@@ -255,7 +255,10 @@ export async function ManufacturerCompany({ row }: { row: ManufacturerRow }) {
       {company ? (
         <p className="mt-3">
           Added to manufacturers on {formatDateTime(company.created_at)} as{" "}
-          <strong className="font-medium">{company.name}</strong>. You can now record its quotes on any quote request.
+          <Link href={`/ops/company/${company.id}`} className={`font-medium underline ${link}`}>
+            {company.name}
+          </Link>
+          . You can now record its quotes on any quote request, and invite its people to sign in from the company page.
         </p>
       ) : row.status === "approved" ? (
         <form action={addManufacturerCompany} className="mt-3 space-y-3">

@@ -272,3 +272,50 @@ describe("quotes and orders", () => {
     expect(stageChangeSchema.safeParse({ stage: "lost", note: "" }).success).toBe(false);
   });
 });
+
+describe("accounts (phase 3)", () => {
+  it("cleans up a sign-in email and refuses bad ones", async () => {
+    const { signInEmailSchema } = await import("./records");
+    expect(signInEmailSchema.parse("  Asha@Example.COM ")).toBe("asha@example.com");
+    expect(signInEmailSchema.safeParse("not an email").success).toBe(false);
+    expect(signInEmailSchema.safeParse(`${"a".repeat(195)}@x.com`).success).toBe(false);
+  });
+
+  it("accepts a six-digit code, forgiving spaces", async () => {
+    const { signInCodeSchema } = await import("./records");
+    expect(signInCodeSchema.parse("123 456")).toBe("123456");
+    expect(signInCodeSchema.safeParse("12345").success).toBe(false);
+    expect(signInCodeSchema.safeParse("12345a").success).toBe(false);
+  });
+
+  it("only accepts session tokens of the shape the server hands out", async () => {
+    const { isSessionToken } = await import("./records");
+    expect(isSessionToken("A".repeat(43))).toBe(true);
+    expect(isSessionToken("A".repeat(42))).toBe(false);
+    expect(isSessionToken("A".repeat(42) + "=")).toBe(false);
+    expect(isSessionToken(undefined)).toBe(false);
+  });
+
+  it("writes an invite that tells them where to sign in, with no sign-in link in it", async () => {
+    const { inviteEmail } = await import("./records");
+    const email = inviteEmail({ name: "Asha", email: "asha@example.com", company: "Example Foods", siteUrl: "https://www.unidulo.com" });
+    expect(email.subject).toBe("You can now sign in to Unidulo");
+    expect(email.text).toContain("https://www.unidulo.com/account/login");
+    expect(email.text).toContain("Example Foods");
+    expect(email.text).not.toContain("verify");
+  });
+
+  it("writes a sign-in email with the link and the code", async () => {
+    const { signInEmail } = await import("./records");
+    const email = signInEmail({ name: "Asha", link: "https://www.unidulo.com/account/verify?token=abc", code: "123456" });
+    expect(email.text).toContain("https://www.unidulo.com/account/verify?token=abc");
+    expect(email.text).toContain("123456");
+  });
+
+  it("knows the two kinds of company", async () => {
+    const { isCompanyKind } = await import("./records");
+    expect(isCompanyKind("buyer")).toBe(true);
+    expect(isCompanyKind("manufacturer")).toBe(true);
+    expect(isCompanyKind("toString")).toBe(false);
+  });
+});

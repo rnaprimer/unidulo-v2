@@ -18,6 +18,7 @@ import {
   type RfqRow,
 } from "@/lib/records";
 import { LOGIN_PATH, opsDb, requireOwner, signInOwner, signOutOwner } from "@/lib/server/ops";
+import { invitePerson, turnOffAccess } from "@/lib/server/account";
 import { notifyOwner } from "@/lib/server/submit";
 
 const field = (form: FormData, name: string) => {
@@ -255,4 +256,30 @@ export async function moveOrderStage(form: FormData): Promise<void> {
     return back("error=save");
   }
   return back("saved=stage");
+}
+
+// --- Accounts for buyers and manufacturers (phase 3) ---------------------------
+
+/** Which person on which company page a form is about. Sends a tampered form to the companies list. */
+function personTarget(form: FormData): { person: string; back: (note: string) => never } {
+  const company = field(form, "company_id");
+  const person = field(form, "person_id");
+  if (!isUuid(company) || !isUuid(person)) redirect("/ops/company");
+  return { person, back: (note) => redirect(`/ops/company/${company}?${note}#people`) };
+}
+
+/** Lets a person sign in at /account and emails them to say so, or sends that email again. */
+export async function invite(form: FormData): Promise<void> {
+  await requireOwner();
+  const { person, back } = personTarget(form);
+  const result = await invitePerson(person);
+  if (result === "invited" || result === "resent") return back(`saved=${result}`);
+  return back(`error=${result}`);
+}
+
+/** Stops a person signing in and signs them out everywhere. */
+export async function turnOff(form: FormData): Promise<void> {
+  await requireOwner();
+  const { person, back } = personTarget(form);
+  return (await turnOffAccess(person)) ? back("saved=off") : back("error=off");
 }

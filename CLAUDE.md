@@ -81,7 +81,10 @@ Do not add other dependencies without asking first.
 `rfqs`, `manufacturer_applications`, and `notes` (console notes, each linked to
 exactly one RFQ, manufacturer application or order). From phase 2 also
 `companies`, `people`, `quotes`, `orders` and `order_stages` (the history of
-each order's stage). RFQs, applications and orders carry `next_action`,
+each order's stage). From phase 3, a person can have an account (`people.user_id`
+and `people.access`), with `account_sessions` and `sign_in_requests`; invited
+people sign in at `/account` with an emailed one-time link or code, and the
+`/account` pages live in `src/app/account`. RFQs, applications and orders carry `next_action`,
 `next_action_due` and `updated_at`. Money is stored as whole paise in integer
 columns, never as decimals.
 

@@ -27,12 +27,12 @@ export function database(): SupabaseClient | null {
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
-async function clientIp(): Promise<string> {
+export async function clientIp(): Promise<string> {
   const h = await headers();
   return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
 }
 
-function hashIp(ip: string): string {
+export function hashIp(ip: string): string {
   const salt = process.env.IP_HASH_SALT || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
   return createHash("sha256").update(`${salt}:${ip}`).digest("hex");
 }
@@ -55,9 +55,9 @@ async function passesTurnstile(token: string, ip: string): Promise<boolean> {
   }
 }
 
-async function sendAlert(subject: string, text: string): Promise<boolean> {
+/** Sends one plain-text email through Resend. Returns whether Resend accepted it. */
+export async function sendEmail(to: string, subject: string, text: string): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
-  const to = process.env.OWNER_EMAIL;
   const from = process.env.EMAIL_FROM;
   if (!key || !to || !from) return false;
   const res = await fetch("https://api.resend.com/emails", {
@@ -67,6 +67,8 @@ async function sendAlert(subject: string, text: string): Promise<boolean> {
   });
   return res.ok;
 }
+
+const sendAlert = (subject: string, text: string) => sendEmail(process.env.OWNER_EMAIL ?? "", subject, text);
 
 /**
  * Emails the owner about one saved record and, if the email went out, stamps
