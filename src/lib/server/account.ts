@@ -15,7 +15,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import {
   inviteEmail,
@@ -348,4 +348,177 @@ export async function turnOffAccess(personId: string): Promise<boolean> {
     console.error("Turn off: sessions not deleted", ended.error.message);
   }
   return true;
+}
+
+// --- The buyer's own quote requests and orders (phase 4) ------------------------------
+//
+// What a buyer may see is decided here, by which columns are read. These reads
+// never select the manufacturer, the manufacturer's price, the next action,
+// console notes, or the notes typed with a stage or a quote. Every read is
+// limited to the signed-in person's own company.
+
+export type BuyerQuote = {
+  id: string;
+  rfq_id: string;
+  amount_paise: number;
+  lead_time_days: number | null;
+  valid_until: string | null;
+  status: "open" | "accepted" | "declined";
+  created_at: string;
+};
+export type BuyerRequest = {
+  id: string;
+  reference: string;
+  status: string;
+  packaging_type: string;
+  quantity: number;
+  created_at: string;
+  quotes: BuyerQuote[];
+  orderId: string | null;
+};
+export type BuyerOrder = {
+  id: string;
+  reference: string;
+  rfq_id: string;
+  buyer_quote_id: string;
+  stage: string;
+  created_at: string;
+};
+export type BuyerOrderRow = BuyerOrder & { rfqReference: string; packaging_type: string; quantity: number; amount_paise: number };
+
+// The buyer-safe columns of each table. Keep these lists short and explicit.
+const BUYER_RFQ_LIST = "id, reference, status, packaging_type, quantity, created_at";
+const BUYER_RFQ_DETAIL =
+  "id, reference, packaging_type, intended_use, length, width, height, unit, dimension_basis, material, print_colours, finishing, quantity, delivery_city, delivery_state, required_by, created_at";
+const BUYER_QUOTE = "id, rfq_id, amount_paise, lead_time_days, valid_until, status, created_at";
+const BUYER_ORDER = "id, reference, rfq_id, buyer_quote_id, stage, created_at";
+
+async function rows<T>(what: string, query: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T> {
+  const { data, error } = await query;
+  if (error) throw new Error(`Could not load ${what}: ${error.message}`);
+  return data as T;
+}
+
+/** The signed-in person, who must be at a buyer company. Anyone else is shown "not found". */
+async function requireBuyer(): Promise<AccountPerson> {
+  const person = await requireAccount();
+  if (person.company.kind !== "buyer") notFound();
+  return person;
+}
+
+/**
+ * Everything on a buyer's account page: their company's quote requests (sent
+ * from the email of anyone at the company, or made into one of its orders),
+ * Unidulo's quotes to them, and their orders.
+ */
+export async function getBuyerDashboard(): Promise<{ person: AccountPerson; requests: BuyerRequest[]; orders: BuyerOrderRow[] }> {
+  const person = await requireBuyer();
+  const connection = db();
+  const companyId = person.company.id;
+
+  const [people, orders] = await Promise.all([
+    rows<{ email: string }[]>("your company's contacts", connection.from("people").select("email").eq("company_id", companyId)),
+    rows<BuyerOrder[]>(
+      "your orders",
+      connection.from("orders").select(BUYER_ORDER).eq("buyer_company_id", companyId).order("created_at", { ascending: false }),
+    ),
+  ]);
+
+  // A request belongs to the company if one of its people sent it (emails are
+  // compared ignoring capitals) or if it became one of the company's orders.
+  const byEmail = await Promise.all(
+    people.map((p) =>
+      rows<Omit<BuyerRequest, "quotes" | "orderId">[]>(
+        "your quote requests",
+        connection.from("rfqs").select(BUYER_RFQ_LIST).ilike("email", escapeLike(p.email.trim())),
+      ),
+    ),
+  );
+  const orderRfqIds = orders.map((o) => o.rfq_id);
+  const byOrder = orderRfqIds.length
+    ? await rows<Omit<BuyerRequest, "quotes" | "orderId">[]>(
+        "your quote requests",
+        connection.from("rfqs").select(BUYER_RFQ_LIST).in("id", orderRfqIds),
+      )
+    : [];
+  const requestMap = new Map([...byEmail.flat(), ...byOrder].map((r) => [r.id, r]));
+  const requestIds = [...requestMap.keys()];
+
+  const quotes = requestIds.length
+    ? await rows<BuyerQuote[]>(
+        "your quotes",
+        connection.from("quotes").select(BUYER_QUOTE).eq("side", "buyer").in("rfq_id", requestIds).order("created_at"),
+      )
+    : [];
+
+  const orderByRfq = new Map(orders.map((o) => [o.rfq_id, o.id]));
+  const requests = [...requestMap.values()]
+    .map((r) => ({ ...r, quotes: quotes.filter((q) => q.rfq_id === r.id), orderId: orderByRfq.get(r.id) ?? null }))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const amount = new Map(quotes.map((q) => [q.id, q.amount_paise]));
+
+  return {
+    person,
+    requests,
+    orders: orders.map((o) => {
+      const r = requestMap.get(o.rfq_id);
+      return {
+        ...o,
+        rfqReference: r?.reference ?? "",
+        packaging_type: r?.packaging_type ?? "",
+        quantity: r?.quantity ?? 0,
+        amount_paise: amount.get(o.buyer_quote_id) ?? 0,
+      };
+    }),
+  };
+}
+
+export type BuyerOrderDetail = {
+  order: BuyerOrder;
+  rfq: {
+    id: string;
+    reference: string;
+    packaging_type: string;
+    intended_use: string;
+    length: number;
+    width: number;
+    height: number;
+    unit: string;
+    dimension_basis: string;
+    material: string;
+    print_colours: string;
+    finishing: string[];
+    quantity: number;
+    delivery_city: string;
+    delivery_state: string;
+    required_by: string | null;
+    created_at: string;
+  };
+  quote: BuyerQuote;
+  stages: { stage: string; created_at: string }[];
+};
+
+/** One of the buyer's own orders. Any other id, including another company's order, is "not found". */
+export async function getBuyerOrder(id: string): Promise<BuyerOrderDetail> {
+  const person = await requireBuyer();
+  if (!isUuid(id)) notFound();
+  const connection = db();
+  const order = await rows<BuyerOrder | null>(
+    "the order",
+    connection.from("orders").select(BUYER_ORDER).eq("id", id).eq("buyer_company_id", person.company.id).maybeSingle(),
+  );
+  if (!order) notFound();
+
+  const [rfq, quote, stages] = await Promise.all([
+    rows<BuyerOrderDetail["rfq"]>("the quote request", connection.from("rfqs").select(BUYER_RFQ_DETAIL).eq("id", order.rfq_id).single()),
+    rows<BuyerQuote>(
+      "the quote",
+      connection.from("quotes").select(BUYER_QUOTE).eq("id", order.buyer_quote_id).eq("side", "buyer").single(),
+    ),
+    rows<{ stage: string; created_at: string }[]>(
+      "the order's stages",
+      connection.from("order_stages").select("stage, created_at").eq("order_id", order.id).order("created_at"),
+    ),
+  ]);
+  return { order, rfq, quote, stages };
 }

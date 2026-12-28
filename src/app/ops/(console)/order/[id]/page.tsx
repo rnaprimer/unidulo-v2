@@ -219,7 +219,9 @@ async function Detail({ params, searchParams }: PageProps<"/ops/order/[id]">) {
               </div>
               <SubmitButton>Save stage</SubmitButton>
             </form>
-            <p className="mt-2 text-sm text-soft">Every move is kept in the stage history.</p>
+            <p className="mt-2 text-sm text-soft">
+              Every move is kept in the stage history. The buyer sees each stage and its date in their account, never the note.
+            </p>
           </section>
 
           <CompanyBox title="Buyer" company={d.buyer} people={d.buyerPeople} />

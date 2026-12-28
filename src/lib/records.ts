@@ -344,3 +344,27 @@ export function signInEmail(p: { name: string; link: string; code: string }): Em
     ].join("\n"),
   };
 }
+
+// --- What a buyer sees in their account (phase 4) ---------------------------------
+
+/** A quote request's status, in the words a buyer sees. */
+export const BUYER_REQUEST_STATUS: Record<string, string> = {
+  new: "Received",
+  reviewing: "Being reviewed",
+  quoted: "Quoted",
+  closed: "Closed",
+};
+
+/**
+ * A quote's state, in the words a buyer sees. An open quote whose "valid until"
+ * date has passed is shown as expired, because the buyer can no longer take it.
+ */
+export function buyerQuoteState(
+  status: "open" | "accepted" | "declined",
+  validUntil: string | null,
+  today: string = todayInIndia(),
+): string {
+  if (status === "accepted") return "Accepted";
+  if (status === "declined") return "Declined";
+  return validUntil && validUntil < today ? "Expired" : "Open";
+}

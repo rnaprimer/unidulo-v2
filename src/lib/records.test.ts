@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  BUYER_REQUEST_STATUS,
   KINDS,
+  buyerQuoteState,
   PAGE_SIZE,
   alertEmail,
   alertText,
@@ -317,5 +319,22 @@ describe("accounts (phase 3)", () => {
     expect(isCompanyKind("buyer")).toBe(true);
     expect(isCompanyKind("manufacturer")).toBe(true);
     expect(isCompanyKind("toString")).toBe(false);
+  });
+});
+
+describe("what a buyer sees", () => {
+  it("shows an open quote as open until its date passes, then as expired", () => {
+    expect(buyerQuoteState("open", null, "2026-12-28")).toBe("Open");
+    expect(buyerQuoteState("open", "2026-12-28", "2026-12-28")).toBe("Open");
+    expect(buyerQuoteState("open", "2026-12-27", "2026-12-28")).toBe("Expired");
+  });
+
+  it("shows accepted and declined quotes as they are, whatever the date", () => {
+    expect(buyerQuoteState("accepted", "2020-01-01", "2026-12-28")).toBe("Accepted");
+    expect(buyerQuoteState("declined", null, "2026-12-28")).toBe("Declined");
+  });
+
+  it("has words for every quote request status", () => {
+    for (const status of KINDS.rfq.statuses) expect(BUYER_REQUEST_STATUS[status]).toBeTruthy();
   });
 });
