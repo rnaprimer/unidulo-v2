@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { STAGES, buyerQuoteState, formatRupees, labelFor } from "@/lib/records";
+import { STAGES, quoteState, formatRupees, labelFor } from "@/lib/records";
 import { DIMENSION_BASIS, FINISHES, MATERIALS, PACKAGING_TYPES, PRINT_COLOURS, UNITS } from "@/lib/schemas";
 import { getBuyerOrder } from "@/lib/server/account";
 import { StageTag, formatDate, formatDateTime } from "@/app/ops/shared";
@@ -77,7 +77,7 @@ async function Order({ params }: PageProps<"/account/order/[id]">) {
               <span className="font-medium tabular-nums">{formatRupees(quote.amount_paise)}</span>, for the whole quantity
             </Fact>
             <Fact label="Time to make">{quote.lead_time_days ? `${quote.lead_time_days} days` : "Not given"}</Fact>
-            <Fact label="Quote">{buyerQuoteState(quote.status, quote.valid_until)}</Fact>
+            <Fact label="Quote">{quoteState(quote.status, quote.valid_until)}</Fact>
           </dl>
         </section>
 

@@ -522,3 +522,152 @@ export async function getBuyerOrder(id: string): Promise<BuyerOrderDetail> {
   ]);
   return { order, rfq, quote, stages };
 }
+
+// --- The manufacturer's own jobs and quotes (phase 5) ---------------------------------
+//
+// A manufacturer never sees who the buyer is. These reads never select the
+// buyer company, the buyer's quote or price, the request's reference number,
+// contact details, or the words the buyer typed (intended use and notes), in
+// case those name the buyer. Nor any note written in the console. Every read
+// is limited to the signed-in person's own company.
+
+/** What to make: only the fields the buyer picked from lists, plus numbers, dates and the delivery city. */
+export type JobSpec = {
+  id: string;
+  packaging_type: string;
+  length: number;
+  width: number;
+  height: number;
+  unit: string;
+  dimension_basis: string;
+  material: string;
+  print_colours: string;
+  finishing: string[];
+  quantity: number;
+  delivery_city: string;
+  delivery_state: string;
+  required_by: string | null;
+};
+export type MakerQuote = {
+  id: string;
+  rfq_id: string;
+  amount_paise: number;
+  lead_time_days: number | null;
+  valid_until: string | null;
+  status: "open" | "accepted" | "declined";
+  created_at: string;
+};
+export type MakerJob = { id: string; reference: string; rfq_id: string; stage: string; created_at: string };
+export type MakerJobRow = MakerJob & { spec: JobSpec | null; quote: MakerQuote | null };
+export type MakerQuoteRow = MakerQuote & { spec: JobSpec | null; jobId: string | null };
+
+const MAKER_SPEC =
+  "id, packaging_type, length, width, height, unit, dimension_basis, material, print_colours, finishing, quantity, delivery_city, delivery_state, required_by";
+const MAKER_QUOTE = "id, rfq_id, amount_paise, lead_time_days, valid_until, status, created_at";
+const MAKER_JOB = "id, reference, rfq_id, stage, created_at";
+
+/** The signed-in person, who must be at a manufacturer company. Anyone else is shown "not found". */
+async function requireManufacturer(): Promise<AccountPerson> {
+  const person = await requireAccount();
+  if (person.company.kind !== "manufacturer") notFound();
+  return person;
+}
+
+/**
+ * For each of the company's orders, the id of the manufacturer quote it was
+ * made from. Read on the server only: the buyer's quote itself is never sent on.
+ */
+async function quoteIdsForJobs(orderIds: string[]): Promise<Map<string, string>> {
+  if (orderIds.length === 0) return new Map();
+  const orders = await rows<{ id: string; buyer_quote_id: string }[]>(
+    "your jobs",
+    db().from("orders").select("id, buyer_quote_id").in("id", orderIds),
+  );
+  if (orders.length === 0) return new Map();
+  const buyerQuotes = await rows<{ id: string; based_on_quote_id: string }[]>(
+    "your jobs",
+    db().from("quotes").select("id, based_on_quote_id").in("id", orders.map((o) => o.buyer_quote_id)),
+  );
+  const basedOn = new Map(buyerQuotes.map((q) => [q.id, q.based_on_quote_id]));
+  return new Map(orders.flatMap((o) => (basedOn.has(o.buyer_quote_id) ? [[o.id, basedOn.get(o.buyer_quote_id)!] as [string, string]] : [])));
+}
+
+/** Everything on a manufacturer's account page: the company's jobs and its quotes to Unidulo. */
+export async function getManufacturerDashboard(): Promise<{ jobs: MakerJobRow[]; quotes: MakerQuoteRow[] }> {
+  const person = await requireManufacturer();
+  const connection = db();
+  const companyId = person.company.id;
+
+  const [jobs, quotes] = await Promise.all([
+    rows<MakerJob[]>(
+      "your jobs",
+      connection.from("orders").select(MAKER_JOB).eq("manufacturer_company_id", companyId).order("created_at", { ascending: false }),
+    ),
+    rows<MakerQuote[]>(
+      "your quotes",
+      connection
+        .from("quotes")
+        .select(MAKER_QUOTE)
+        .eq("side", "manufacturer")
+        .eq("manufacturer_id", companyId)
+        .order("created_at", { ascending: false }),
+    ),
+  ]);
+  const rfqIds = [...new Set([...jobs.map((j) => j.rfq_id), ...quotes.map((q) => q.rfq_id)])];
+  const [specs, quoteIdByJob] = await Promise.all([
+    rfqIds.length
+      ? rows<JobSpec[]>("what to make", connection.from("rfqs").select(MAKER_SPEC).in("id", rfqIds))
+      : Promise.resolve([] as JobSpec[]),
+    quoteIdsForJobs(jobs.map((j) => j.id)),
+  ]);
+  const spec = new Map(specs.map((s) => [s.id, s]));
+  // Only this company's own quotes can be matched, so a job never shows anyone else's price.
+  const ownQuote = new Map(quotes.map((q) => [q.id, q]));
+  const jobByQuote = new Map([...quoteIdByJob].map(([jobId, quoteId]) => [quoteId, jobId]));
+
+  return {
+    jobs: jobs.map((j) => ({ ...j, spec: spec.get(j.rfq_id) ?? null, quote: ownQuote.get(quoteIdByJob.get(j.id) ?? "") ?? null })),
+    quotes: quotes.map((q) => ({ ...q, spec: spec.get(q.rfq_id) ?? null, jobId: jobByQuote.get(q.id) ?? null })),
+  };
+}
+
+export type MakerJobDetail = {
+  job: MakerJob;
+  spec: JobSpec;
+  quote: MakerQuote | null;
+  stages: { stage: string; created_at: string }[];
+};
+
+/** One of the manufacturer's own jobs. Any other id, including another company's order, is "not found". */
+export async function getManufacturerJob(id: string): Promise<MakerJobDetail> {
+  const person = await requireManufacturer();
+  if (!isUuid(id)) notFound();
+  const connection = db();
+  const job = await rows<MakerJob | null>(
+    "the job",
+    connection.from("orders").select(MAKER_JOB).eq("id", id).eq("manufacturer_company_id", person.company.id).maybeSingle(),
+  );
+  if (!job) notFound();
+
+  const quoteId = (await quoteIdsForJobs([job.id])).get(job.id);
+  const [spec, quote, stages] = await Promise.all([
+    rows<JobSpec>("what to make", connection.from("rfqs").select(MAKER_SPEC).eq("id", job.rfq_id).single()),
+    quoteId
+      ? rows<MakerQuote | null>(
+          "your quote",
+          connection
+            .from("quotes")
+            .select(MAKER_QUOTE)
+            .eq("id", quoteId)
+            .eq("side", "manufacturer")
+            .eq("manufacturer_id", person.company.id)
+            .maybeSingle(),
+        )
+      : Promise.resolve(null),
+    rows<{ stage: string; created_at: string }[]>(
+      "the job's stages",
+      connection.from("order_stages").select("stage, created_at").eq("order_id", job.id).order("created_at"),
+    ),
+  ]);
+  return { job, spec, quote, stages };
+}

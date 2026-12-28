@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BUYER_REQUEST_STATUS,
   KINDS,
-  buyerQuoteState,
+  quoteState,
   PAGE_SIZE,
   alertEmail,
   alertText,
@@ -324,14 +324,14 @@ describe("accounts (phase 3)", () => {
 
 describe("what a buyer sees", () => {
   it("shows an open quote as open until its date passes, then as expired", () => {
-    expect(buyerQuoteState("open", null, "2026-12-28")).toBe("Open");
-    expect(buyerQuoteState("open", "2026-12-28", "2026-12-28")).toBe("Open");
-    expect(buyerQuoteState("open", "2026-12-27", "2026-12-28")).toBe("Expired");
+    expect(quoteState("open", null, "2026-12-28")).toBe("Open");
+    expect(quoteState("open", "2026-12-28", "2026-12-28")).toBe("Open");
+    expect(quoteState("open", "2026-12-27", "2026-12-28")).toBe("Expired");
   });
 
   it("shows accepted and declined quotes as they are, whatever the date", () => {
-    expect(buyerQuoteState("accepted", "2020-01-01", "2026-12-28")).toBe("Accepted");
-    expect(buyerQuoteState("declined", null, "2026-12-28")).toBe("Declined");
+    expect(quoteState("accepted", "2020-01-01", "2026-12-28")).toBe("Accepted");
+    expect(quoteState("declined", null, "2026-12-28")).toBe("Declined");
   });
 
   it("has words for every quote request status", () => {

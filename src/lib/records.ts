@@ -356,10 +356,10 @@ export const BUYER_REQUEST_STATUS: Record<string, string> = {
 };
 
 /**
- * A quote's state, in the words a buyer sees. An open quote whose "valid until"
- * date has passed is shown as expired, because the buyer can no longer take it.
+ * A quote's state, in the words a buyer or manufacturer sees. An open quote whose "valid until"
+ * date has passed is shown as expired, because it can no longer be taken up.
  */
-export function buyerQuoteState(
+export function quoteState(
   status: "open" | "accepted" | "declined",
   validUntil: string | null,
   today: string = todayInIndia(),

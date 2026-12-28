@@ -236,7 +236,7 @@ function AmountFields({ prefix }: { prefix: string }) {
       </div>
       <div className="sm:col-span-2">
         <label htmlFor={`${prefix}-note`} className={fieldLabel}>
-          Note <span className="font-normal text-soft">(optional, never shown to the buyer)</span>
+          Note <span className="font-normal text-soft">(optional, never shown to the buyer or manufacturer)</span>
         </label>
         <textarea id={`${prefix}-note`} name="note" rows={2} maxLength={1000} className={`${opsInput} mt-1`} />
       </div>
