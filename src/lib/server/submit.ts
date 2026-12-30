@@ -59,12 +59,21 @@ async function passesTurnstile(token: string, ip: string): Promise<boolean> {
 export async function sendEmail(to: string, subject: string, text: string): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
-  if (!key || !to || !from) return false;
+  if (!key || !to || !from) {
+    console.error("Email not sent: RESEND_API_KEY, EMAIL_FROM or the address is missing on the server.");
+    return false;
+  }
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ from, to, subject, text }),
   });
+  if (!res.ok) {
+    // Resend's own reason, such as an unverified domain. It never contains the
+    // API key. The address is left out so the log holds no customer details.
+    const reason = await res.text().catch(() => "");
+    console.error(`Email not sent: Resend answered ${res.status}: ${reason.slice(0, 300)}`);
+  }
   return res.ok;
 }
 
