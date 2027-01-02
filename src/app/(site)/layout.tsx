@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { OperatorName } from "@/components/legal";
 import { Arrow, limeButton } from "@/components/ui";
 
 // The public website's frame: the dark header, the page, the footer.
@@ -13,7 +14,17 @@ const nav = [
   { href: "/manufacturers", label: "For manufacturers" },
 ] as const;
 
-const footerNav = [...nav, { href: "/contact", label: "Contact" }] as const;
+const footerNav = [...nav, { href: "/quote", label: "Request a quote" }] as const;
+
+// The pages a customer (or a payment gateway's reviewer) looks for: who runs
+// the site and on what terms.
+const policyNav = [
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
+  { href: "/privacy", label: "Privacy policy" },
+  { href: "/terms", label: "Terms" },
+  { href: "/refunds", label: "Cancellation and refunds" },
+] as const;
 
 function Logo({ className, light = false }: { className: string; light?: boolean }) {
   // The logo is a picture, so its alt text carries the name for screen readers.
@@ -64,24 +75,28 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
             <Logo className="h-7 w-auto" />
             <p className="mt-4 max-w-[26ch] text-sm text-soft">Custom manufacturing. Made simple.</p>
           </div>
-          <nav aria-label="Footer" className="grid max-w-xs grid-cols-2 gap-x-8 gap-y-3 text-sm">
+          <nav aria-label="Footer" className="grid max-w-xs content-start grid-cols-2 gap-x-8 gap-y-3 text-sm">
             {footerNav.map((item) => (
               <Link key={item.href} href={item.href} className="text-soft hover:text-charcoal">
                 {item.label}
               </Link>
             ))}
-            <Link href="/quote" className="text-soft hover:text-charcoal">
-              Request a quote
-            </Link>
           </nav>
           <div className="text-sm">
             <p className="label">Based in</p>
             <p className="mt-3">Bhubaneswar, Odisha, India</p>
+            <nav aria-label="Company and policies" className="mt-8 grid gap-y-3">
+              {policyNav.map((item) => (
+                <Link key={item.href} href={item.href} className="text-soft hover:text-charcoal">
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
           </div>
         </div>
         <div className="border-t border-hair">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-5 text-xs text-soft">
-            <p>&copy; 2026 Unidulo. All rights reserved.</p>
+            <p>&copy; 2026 Unidulo. All rights reserved. Unidulo is operated by <OperatorName />.</p>
             <a href="#top" className="inline-flex items-center gap-2 hover:text-charcoal">
               Back to top
               <Arrow className="-rotate-45" />

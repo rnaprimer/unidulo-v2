@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageIntro } from "@/components/page-intro";
+import { ContactEmail, OperatorName, Todo, business } from "@/components/legal";
 import { Arrow } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Contact" };
-
-// Shown only when an address has been set, so the page never lists a made-up one.
-const email = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
 
 export default function Contact() {
   return (
@@ -37,18 +35,27 @@ export default function Contact() {
             <Arrow />
           </span>
         </Link>
-        <div className="text-sm text-soft md:col-span-2">
-          <p>Unidulo is based in Bhubaneswar, Odisha, India.</p>
-          {email && (
-            <p className="mt-1">
-              For anything else, email{" "}
-              <a href={`mailto:${email}`} className="text-charcoal underline underline-offset-4">
-                {email}
-              </a>
-              .
-            </p>
-          )}
-        </div>
+        <dl className="border-t border-hair text-sm md:col-span-2">
+          <div className="grid gap-x-6 border-b border-hair py-3 sm:grid-cols-[8rem_1fr]">
+            <dt className="text-soft">Email</dt>
+            <dd><ContactEmail /></dd>
+          </div>
+          <div className="grid gap-x-6 border-b border-hair py-3 sm:grid-cols-[8rem_1fr]">
+            <dt className="text-soft">Phone</dt>
+            <dd>{business.phone ?? <Todo>phone number</Todo>}</dd>
+          </div>
+          <div className="grid gap-x-6 border-b border-hair py-3 sm:grid-cols-[8rem_1fr]">
+            <dt className="text-soft">Based in</dt>
+            <dd>
+              Bhubaneswar, Odisha, India
+              {business.address ? <span className="block">{business.address}</span> : null}
+            </dd>
+          </div>
+          <div className="grid gap-x-6 border-b border-hair py-3 sm:grid-cols-[8rem_1fr]">
+            <dt className="text-soft">Operated by</dt>
+            <dd><OperatorName /></dd>
+          </div>
+        </dl>
       </div>
     </>
   );

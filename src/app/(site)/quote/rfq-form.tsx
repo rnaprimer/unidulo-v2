@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { submitRfq } from "@/app/actions";
 import {
@@ -349,6 +350,14 @@ export function RfqForm() {
           </button>
         )}
       </div>
+      {step === REVIEW && (
+        <p className="mt-4 text-sm text-soft">
+          By sending this request you agree to our{" "}
+          <Link href="/terms" className="text-charcoal underline underline-offset-4">terms</Link>. Our{" "}
+          <Link href="/privacy" className="text-charcoal underline underline-offset-4">privacy policy</Link>{" "}
+          explains how we use your details.
+        </p>
+      )}
     </form>
   );
 }

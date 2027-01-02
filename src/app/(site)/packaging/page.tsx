@@ -58,6 +58,11 @@ export default function Packaging() {
         the rest.
       </PageIntro>
       <div className="mx-auto max-w-6xl px-5 py-12 md:py-16">
+        <p className="mb-10 max-w-[70ch] leading-relaxed">
+          <strong className="font-medium">How pricing works:</strong> every job is priced by quote,
+          with no fixed price list. The price depends on the packaging type and size, the material,
+          printing and finishing, the quantity, and where it is delivered.
+        </p>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] border-collapse text-left">
             <thead>
