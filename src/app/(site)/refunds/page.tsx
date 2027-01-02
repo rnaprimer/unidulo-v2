@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ContactEmail, LegalPage, OperatorName, Section, Todo } from "@/components/legal";
+import { ContactEmail, LegalPage, OperatorName, Section } from "@/components/legal";
 
 export const metadata: Metadata = {
   title: "Cancellation and refunds",
@@ -19,27 +19,26 @@ export default function Refunds() {
       }
     >
       <Section title="Before you accept a quote">
-        <p>A quote request does not commit you to anything, and no payment is taken. You can simply decline the quote or not reply.</p>
+        <p>A quote request does not commit you to anything, and no payment is taken. You can simply decline the quote or not reply. You pay only after you confirm your quote.</p>
       </Section>
 
       <Section title="Cancelling an order">
-        <p><Todo>until when an order can be cancelled, for example before sample approval or before production starts</Todo></p>
+        <p>After you confirm and pay, the quote may be revised once the details are settled, for example after a sample. You can cancel your order at any time until the revised quote is finalised.</p>
         <p>To cancel, email <ContactEmail /> with your order reference.</p>
       </Section>
 
       <Section title="Refunds">
-        <p><Todo>what is refunded at each point, for example the full advance before production, minus sample costs</Todo></p>
-        <p><Todo>how many days a refund takes, and that it goes back to the original payment method</Todo></p>
+        <p>If you cancel before the revised quote is finalised, you get a full refund. Refunds are made within 4 to 5 business days.</p>
+        <p>Once the revised quote is finalised, the order goes into production and can no longer be cancelled.</p>
       </Section>
 
       <Section title="Problems with a delivered order">
-        <p>If the goods do not match the accepted quotation or the approved sample, tell us with photos and your order reference. <Todo>how many days after delivery, and whether you replace, rework or refund</Todo></p>
+        <p>If the goods do not match the accepted quotation or the approved sample, tell us with photos and your order reference within 5 days of delivery. If we sent the wrong order, we replace it. If the work is not up to the approved specification, we have it reworked.</p>
       </Section>
 
       <Section title="Delivery">
-        <p>We arrange transport to the address in your order and confirm when it arrives.</p>
-        <p><Todo>the usual delivery time after sample approval</Todo></p>
-        <p><Todo>the areas you deliver to</Todo></p>
+        <p>We deliver across India. We arrange transport to the address in your order and confirm when it arrives.</p>
+        <p>Delivery time depends on where you are. We tell you the expected time in your quote.</p>
       </Section>
     </LegalPage>
   );

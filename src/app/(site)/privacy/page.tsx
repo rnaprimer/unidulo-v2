@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ContactEmail, LegalPage, OperatorName, Section, Todo } from "@/components/legal";
+import { ContactEmail, LegalPage, OperatorName, Section } from "@/components/legal";
 
 export const metadata: Metadata = {
   title: "Privacy policy",
@@ -45,7 +45,7 @@ export default function Privacy() {
           <li>Resend, which sends our emails, such as sign-in codes and our own alerts about new requests.</li>
           <li>Cloudflare Turnstile, which checks that a form is sent by a person and not a bot.</li>
         </ul>
-        <p>Their servers may be outside India. <Todo>confirm the Supabase and Vercel regions if you want to state them</Todo></p>
+        <p>Their servers may be outside India.</p>
         <p>We do not sell your data or share it for advertising.</p>
       </Section>
 
@@ -54,12 +54,11 @@ export default function Privacy() {
       </Section>
 
       <Section title="How long we keep it">
-        <p><Todo>how long you keep requests, applications and order records</Todo></p>
-        <p>Nothing is deleted automatically at the moment. Records stay until you ask us to delete them or we remove them.</p>
+        <p>We keep requests, applications and order records until you ask us to delete them. Nothing is deleted automatically.</p>
       </Section>
 
       <Section title="Your choices and how to ask for deletion">
-        <p>Email <ContactEmail /> to ask what we hold about you, to correct it, or to have it deleted. Tell us the email address you used and, if you have it, your reference number. <Todo>how many days you take to reply</Todo></p>
+        <p>Email <ContactEmail /> to ask what we hold about you, to correct it, or to have it deleted. Tell us the email address you used and, if you have it, your reference number. We deal with requests within a few weeks.</p>
         <p>We may need to keep some records of orders that went ahead, where the law requires it.</p>
       </Section>
     </LegalPage>

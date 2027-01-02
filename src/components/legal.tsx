@@ -1,17 +1,13 @@
 import { PageIntro } from "./page-intro";
 
 // The facts the about, privacy, terms, refunds and contact pages rely on.
-// Anything still set to null shows as a visible TODO box on the site, so a
-// missing fact is never filled in with a guess. Fill these in, then delete the
-// matching TODO text in the pages.
+// A fact still missing shows as a visible TODO box, never a guess.
+// The phone number and street address are deliberately not public.
 export const business = {
   /** The operator's name exactly as on the PAN given to the payment gateway. */
-  operatorName: null as string | null,
-  /** The full business address, if the owner wants it public. */
-  address: null as string | null,
+  operatorName: "Debashis Mohanty",
   /** Shown only if set, so the site never lists a made-up address. */
   email: process.env.NEXT_PUBLIC_CONTACT_EMAIL || null,
-  phone: null as string | null,
 };
 
 export const LAST_UPDATED = "2 January 2027";
@@ -27,7 +23,7 @@ export function Todo({ children }: { children: React.ReactNode }) {
 
 /** The operator's name, or a TODO if it hasn't been given yet. */
 export function OperatorName() {
-  return business.operatorName ? <>{business.operatorName}</> : <Todo>operator&rsquo;s name as on PAN</Todo>;
+  return <>{business.operatorName}</>;
 }
 
 export function ContactEmail() {

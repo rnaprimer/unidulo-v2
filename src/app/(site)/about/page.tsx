@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ContactEmail, LegalPage, OperatorName, Section, Todo, business } from "@/components/legal";
+import { ContactEmail, LegalPage, OperatorName, Section } from "@/components/legal";
 
 export const metadata: Metadata = {
   title: "About",
@@ -34,23 +34,19 @@ export default function About() {
       </Section>
 
       <Section title="Where we are">
-        <p>Unidulo is based in Bhubaneswar, Odisha, India.</p>
-        <p>
-          Address: {business.address ?? <Todo>full business address, if you want it public</Todo>}
-        </p>
+        <p>Unidulo is based in Bhubaneswar, Odisha, India, and delivers across India.</p>
       </Section>
 
       <Section title="Who operates Unidulo">
         <p>
-          Unidulo is a brand. It is not yet an incorporated company. It is operated by{" "}
-          <strong><OperatorName /></strong>.
+          Unidulo is a brand. It is not yet an incorporated company. It is run as a sole
+          proprietorship by <strong><OperatorName /></strong>.
         </p>
       </Section>
 
       <Section title="Contact">
         <p>
-          Email <ContactEmail />. Phone {business.phone ?? <Todo>phone number</Todo>}. More ways to
-          reach us are on the{" "}
+          Email <ContactEmail />. More ways to reach us are on the{" "}
           <Link href="/contact" className="text-charcoal underline underline-offset-4">contact page</Link>.
         </p>
       </Section>

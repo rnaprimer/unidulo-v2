@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageIntro } from "@/components/page-intro";
-import { ContactEmail, OperatorName, Todo, business } from "@/components/legal";
+import { ContactEmail, OperatorName } from "@/components/legal";
 import { Arrow } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Contact" };
@@ -41,15 +41,8 @@ export default function Contact() {
             <dd><ContactEmail /></dd>
           </div>
           <div className="grid gap-x-6 border-b border-hair py-3 sm:grid-cols-[8rem_1fr]">
-            <dt className="text-soft">Phone</dt>
-            <dd>{business.phone ?? <Todo>phone number</Todo>}</dd>
-          </div>
-          <div className="grid gap-x-6 border-b border-hair py-3 sm:grid-cols-[8rem_1fr]">
             <dt className="text-soft">Based in</dt>
-            <dd>
-              Bhubaneswar, Odisha, India
-              {business.address ? <span className="block">{business.address}</span> : null}
-            </dd>
+            <dd>Bhubaneswar, Odisha, India</dd>
           </div>
           <div className="grid gap-x-6 border-b border-hair py-3 sm:grid-cols-[8rem_1fr]">
             <dt className="text-soft">Operated by</dt>
