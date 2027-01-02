@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ContactEmail, LegalPage, OperatorName, Section, Todo } from "@/components/legal";
+import { ContactEmail, LegalPage, OperatorName, Section } from "@/components/legal";
 
 export const metadata: Metadata = {
   title: "Terms",
@@ -52,7 +52,7 @@ export default function Terms() {
       </Section>
 
       <Section title="Liability">
-        <p><Todo>your limit of liability, for example no more than the amount paid for the order concerned. Have this wording checked before relying on it.</Todo></p>
+        <p>Our liability for any order is limited to the amount you paid for that order.</p>
       </Section>
 
       <Section title="Governing law">
